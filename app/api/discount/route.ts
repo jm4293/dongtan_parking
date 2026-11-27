@@ -93,24 +93,52 @@ export async function POST(request: Request) {
     // 이 차에 어떤 할인권이 적용되었는지 검사 (배열 구조 기준)
     // parkVisitCar는 이미 등록된 쿠폰 배열 (다른 사업장 등 전체 내역)
     const appliedCoupons = detailData.parkVisitCar || [];
-    const hasFree1Hr = appliedCoupons.some((coupon: any) => coupon.discount_name && coupon.discount_name.includes("1시간 무료"));
-    
-    // 등록할 수 있는 모든 쿠폰 목록 (discount_name -> id 맵핑)
-    const availableCoupons = detailData.listDiscountType || [];
+
+    // 쿠폰 이름에서 시간을 숫자로 읽는다. 이름 표기(띄어쓰기·"(A)" 등)가 바뀌어도 동작하도록
+    // 글자 일치가 아니라 "N시간(30분)" 패턴으로 해석한다.
+    // 예: "2시간 30분 할인(A)"→2.5, "2시간30분할인"→2.5, "30분 할인"→0.5, "1시간 무료(A)"→1(무료)
+    const parseCouponHours = (name: string): number | null => {
+      const norm = (name || '').replace(/\s+/g, '');
+      const m = norm.match(/(\d+)시간(?:(30)분)?/);
+      if (m) return parseInt(m[1], 10) + (m[2] ? 0.5 : 0);
+      if (/30분/.test(norm)) return 0.5;
+      return null;
+    };
+    const isFreeCouponName = (name: string): boolean => (name || '').replace(/\s+/g, '').includes('무료');
+
+    const hasFree1Hr = appliedCoupons.some((coupon: any) => coupon.discount_name && isFreeCouponName(coupon.discount_name));
+
+    // 등록할 수 있는 모든 쿠폰 목록 (시간·가격 해석 포함)
+    // "N시간 관리" 같은 건물 관리용 쿠폰이 섞여 올 수 있으므로 이름에 "할인" 또는 "무료"가 있는 것만 쓴다.
+    const availableCoupons = (detailData.listDiscountType || [])
+      .map((c: any) => ({
+        ...c,
+        normName: String(c.discount_name || '').replace(/\s+/g, ''),
+        parsedHours: parseCouponHours(c.discount_name),
+        parsedPrice: Number(c.discount_price) || 0,
+        parsedFree: isFreeCouponName(c.discount_name),
+      }))
+      .filter((c: any) => c.parsedHours != null && (c.normName.includes('할인') || c.normName.includes('무료')));
 
     let requiredHours = targetHours;
     const couponsToApply = [];
-    const freeCoupon = availableCoupons.find((c: any) => c.discount_name.includes("1시간 무료"));
+    // 무료 쿠폰: 시간이 큰 것 우선 (예: "1시간 무료(A)"가 "30분 무료(B)"보다 우선)
+    const freeCoupon = availableCoupons
+      .filter((c: any) => c.parsedFree)
+      .sort((a: any, b: any) => b.parsedHours - a.parsedHours)[0];
 
+    // 유료(할인) 쿠폰 탐색: 시간이 정확히 맞는 것(가격 최소) → 없으면 더 큰 것 중 (시간, 가격) 최소 → 없으면 null
     const findCoupon = (hours: number) => {
-      if (hours === 0) return null;
-      if (hours % 1 === 0) {
-        return availableCoupons.find((c: any) => c.discount_name.includes(`${hours}시간 할인`) && !c.discount_name.includes("30분"));
-      } else {
-        const h = Math.floor(hours);
-        if (h === 0) return availableCoupons.find((c: any) => c.discount_name.includes(`30분 할인`));
-        return availableCoupons.find((c: any) => c.discount_name.includes(`${h}시간 30분 할인`));
-      }
+      if (hours <= 0) return null;
+      const paid = availableCoupons.filter((c: any) => !c.parsedFree && c.normName.includes('할인'));
+      const exact = paid
+        .filter((c: any) => c.parsedHours === hours)
+        .sort((a: any, b: any) => a.parsedPrice - b.parsedPrice)[0];
+      if (exact) return exact;
+      const bigger = paid
+        .filter((c: any) => c.parsedHours > hours)
+        .sort((a: any, b: any) => (a.parsedHours - b.parsedHours) || (a.parsedPrice - b.parsedPrice))[0];
+      return bigger || null;
     };
 
     // === [할인권 하드코딩 및 일반 룰 조합] ===
