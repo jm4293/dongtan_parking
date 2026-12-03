@@ -77,20 +77,20 @@ export default function Home() {
   const handleSelectCar = async (car: Car) => {
     setSelectedCar(car);
 
-    // VIP 차량 검사 로직
-    const savedVips = localStorage.getItem("vipCars");
-    if (savedVips) {
-      try {
-        const vipList = JSON.parse(savedVips);
-        setIsVipCar(vipList.includes(car.number));
-      } catch (e) {
-        setIsVipCar(false);
-      }
-    } else {
+    setStep("LOADING");
+
+    // VIP 차량 검사 (서버 공유 목록 조회 - 모든 기기에서 동일)
+    try {
+      const vipRes = await fetch("/api/vip-cars", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "check", carNo: car.number }),
+      });
+      const vipData = await vipRes.json();
+      setIsVipCar(!!vipData.vip);
+    } catch (e) {
       setIsVipCar(false);
     }
-
-    setStep("LOADING");
 
     try {
       const res = await fetch("/api/get-discounts", {

@@ -1,31 +1,29 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 
 export default function RegisterPage() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [passwordInput, setPasswordInput] = useState("");
   const [isVerifying, setIsVerifying] = useState(false);
 
+  const [adminPin, setAdminPin] = useState("");
   const [carList, setCarList] = useState<string[]>([]);
   const [newCarNumber, setNewCarNumber] = useState("");
+  const [isLoadingList, setIsLoadingList] = useState(false);
 
-  // 컴포넌트 구동 시 로컬스토리지에서 목록 불러오기
-  useEffect(() => {
-    const saved = localStorage.getItem("vipCars");
-    if (saved) {
-      try {
-        setCarList(JSON.parse(saved));
-      } catch (e) {
-        setCarList([]);
-      }
+  // 지정차량 목록은 서버(공유 저장소)에 저장됨 - 모든 기기에서 같은 목록 사용
+  const callVipApi = async (payload: Record<string, unknown>) => {
+    const res = await fetch("/api/vip-cars", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data?.error || "서버 오류가 발생했습니다.");
     }
-  }, []);
-
-  // 목록의 변동사항을 로컬스토리지와 동기화
-  const saveToLocal = (newList: string[]) => {
-    setCarList(newList);
-    localStorage.setItem("vipCars", JSON.stringify(newList));
+    return data;
   };
 
   const handleVerifyPassword = async () => {
@@ -41,7 +39,11 @@ export default function RegisterPage() {
       const data = await res.json();
 
       if (data.success) {
+        const pin = passwordInput;
+        setAdminPin(pin);
         setIsAuthenticated(true);
+        setPasswordInput("");
+        await loadListAndMigrate(pin);
       } else {
         alert("비밀번호가 일치하지 않습니다.");
         setPasswordInput("");
@@ -53,7 +55,37 @@ export default function RegisterPage() {
     }
   };
 
-  const handleAddCar = () => {
+  // 서버 목록 불러오기 + 이 기기에 남아있는 예전(localStorage) 목록이 있으면 서버로 이관
+  const loadListAndMigrate = async (pin: string) => {
+    setIsLoadingList(true);
+    try {
+      let localCars: string[] = [];
+      try {
+        const saved = localStorage.getItem("vipCars");
+        if (saved) localCars = JSON.parse(saved);
+      } catch (e) {
+        localCars = [];
+      }
+
+      if (Array.isArray(localCars) && localCars.length > 0) {
+        const data = await callVipApi({ action: "merge", pin, cars: localCars });
+        setCarList(data.cars || []);
+        localStorage.removeItem("vipCars");
+        alert(
+          `이 기기에 저장되어 있던 지정차량 ${localCars.length}대를 서버 공유 목록으로 옮겼습니다.\n이제 모든 기기에서 같은 목록이 보입니다.`
+        );
+      } else {
+        const data = await callVipApi({ action: "list", pin });
+        setCarList(data.cars || []);
+      }
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "목록을 불러오지 못했습니다.");
+    } finally {
+      setIsLoadingList(false);
+    }
+  };
+
+  const handleAddCar = async () => {
     const trimmed = newCarNumber.trim();
     if (trimmed.length < 4) {
       alert("차량 번호를 정확히 입력해주세요. (예: 12가3456)");
@@ -65,15 +97,23 @@ export default function RegisterPage() {
       return;
     }
 
-    const updated = [...carList, trimmed];
-    saveToLocal(updated);
-    setNewCarNumber("");
+    try {
+      const data = await callVipApi({ action: "add", pin: adminPin, carNo: trimmed });
+      setCarList(data.cars || []);
+      setNewCarNumber("");
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "추가에 실패했습니다.");
+    }
   };
 
-  const handleDeleteCar = (target: string) => {
+  const handleDeleteCar = async (target: string) => {
     if (confirm(`[${target}] 차량을 지정 목록에서 삭제하시겠습니까?`)) {
-      const updated = carList.filter((car) => car !== target);
-      saveToLocal(updated);
+      try {
+        const data = await callVipApi({ action: "remove", pin: adminPin, carNo: target });
+        setCarList(data.cars || []);
+      } catch (e) {
+        alert(e instanceof Error ? e.message : "삭제에 실패했습니다.");
+      }
     }
   };
 
@@ -225,7 +265,17 @@ export default function RegisterPage() {
               등록된 차량 목록 ({carList.length}대)
             </h2>
 
-            {carList.length === 0 ? (
+            {isLoadingList ? (
+              <div
+                style={{
+                  textAlign: "center",
+                  padding: "30px 0",
+                  color: "#adb5bd",
+                }}
+              >
+                목록을 불러오는 중...
+              </div>
+            ) : carList.length === 0 ? (
               <div
                 style={{
                   textAlign: "center",
