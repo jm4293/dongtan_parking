@@ -72,8 +72,9 @@ export async function POST(request: Request) {
 
     if (action === 'add') {
       const carNo = String(body.carNo || '').replace(/\s/g, '');
-      if (carNo.length < 4) {
-        return NextResponse.json({ error: '차량번호가 올바르지 않습니다.' }, { status: 400 });
+      // 전체 차량번호만 허용 (예: 12가3456, 123가4567, 서울12가3456)
+      if (!/^([가-힣]{2})?\d{2,3}[가-힣]\d{4}$/.test(carNo)) {
+        return NextResponse.json({ error: '전체 차량번호를 입력해주세요. (예: 12가3456)' }, { status: 400 });
       }
       const list = await readList();
       if (!list.includes(carNo)) {

@@ -87,8 +87,10 @@ export default function RegisterPage() {
 
   const handleAddCar = async () => {
     const trimmed = newCarNumber.trim();
-    if (trimmed.length < 4) {
-      alert("차량 번호를 정확히 입력해주세요. (전체번호 또는 뒷 4자리, 예: 12가3456 또는 3456)");
+    // 전체 차량번호만 허용: (지역명 2글자)? + 숫자 2~3 + 한글 1 + 숫자 4  (예: 12가3456, 123가4567, 서울12가3456)
+    const fullPlate = /^([가-힣]{2})?\d{2,3}[가-힣]\d{4}$/;
+    if (!fullPlate.test(trimmed)) {
+      alert("전체 차량번호를 입력해주세요. (예: 12가3456)\n뒷 4자리만으로는 등록할 수 없습니다.");
       return;
     }
 
@@ -217,7 +219,7 @@ export default function RegisterPage() {
             <div style={{ display: "flex", gap: "10px", marginBottom: "20px" }}>
               <input
                 type="text"
-                placeholder="전체번호 또는 뒷 4자리"
+                placeholder="차량번호 전체 (예: 12가3456)"
                 value={newCarNumber}
                 onChange={(e) =>
                   setNewCarNumber(e.target.value.replace(/\s/g, ""))
