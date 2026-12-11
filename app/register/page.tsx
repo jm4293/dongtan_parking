@@ -88,7 +88,7 @@ export default function RegisterPage() {
   const handleAddCar = async () => {
     const trimmed = newCarNumber.trim();
     if (trimmed.length < 4) {
-      alert("차량 번호를 정확히 입력해주세요. (예: 12가3456)");
+      alert("차량 번호를 정확히 입력해주세요. (전체번호 또는 뒷 4자리, 예: 12가3456 또는 3456)");
       return;
     }
 
@@ -217,7 +217,7 @@ export default function RegisterPage() {
             <div style={{ display: "flex", gap: "10px", marginBottom: "20px" }}>
               <input
                 type="text"
-                placeholder="차량번호 (예: 12가3456)"
+                placeholder="전체번호 또는 뒷 4자리"
                 value={newCarNumber}
                 onChange={(e) =>
                   setNewCarNumber(e.target.value.replace(/\s/g, ""))

@@ -48,11 +48,17 @@ export async function POST(request: Request) {
     const action = body?.action as string;
 
     // 메인 화면용: 해당 차량의 지정 여부만 반환 (목록 자체는 노출하지 않음)
+    // 목록에는 전체 번호판("12가3456") 또는 뒷번호 4자리("3456")로 등록될 수 있음
     if (action === 'check') {
       const carNo = String(body.carNo || '').replace(/\s/g, '');
       if (!carNo) return NextResponse.json({ vip: false });
       const list = await readList();
-      return NextResponse.json({ vip: list.includes(carNo) });
+      const vip = list.some((e) => {
+        const entry = String(e).replace(/\s/g, '');
+        if (entry.length < 4) return false;
+        return carNo === entry || carNo.endsWith(entry);
+      });
+      return NextResponse.json({ vip });
     }
 
     // 이하 관리 기능은 관리자 PIN 필요
